@@ -1,0 +1,15 @@
+<!-- main/templates/home.html -->
+{% extends 'base.html' %}
+
+{% block content %}
+  <div class="container">
+    <h1>Voice Command Based Database App</h1>
+    <p>Major project — use the dashboard to try voice commands (login required).</p>
+
+    {% if user.is_authenticated %}
+      <a href="{% url 'dashboard' %}" class="btn">Go to Dashboard</a>
+    {% else %}
+      <a href="{% url 'login' %}" class="btn">Login to continue</a>
+    {% endif %}
+  </div>
+{% endblock %}

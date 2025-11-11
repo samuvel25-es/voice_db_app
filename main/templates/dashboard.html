@@ -1,0 +1,94 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<h2>Dashboard</h2>
+
+<p>Welcome, {{ user.username }}. Use the voice button below to speak commands.</p>
+
+<!-- CSRF token for JS -->
+<input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+
+<!-- Mic button -->
+<button id="startBtn" class="mic-btn">🎤 Start Listening</button>
+
+<!-- Transcript -->
+<p id="textOutput">Say your database command...</p>
+
+<!-- Server response -->
+<div id="result"></div>
+
+<h3>Your recent commands</h3>
+<ul id="commandLogs">
+  {% for log in logs %}
+    <li>{{ log.created_at }} — {{ log.command_text }} — {{ log.result_text|default:"-" }}</li>
+  {% empty %}
+    <li>No commands yet.</li>
+  {% endfor %}
+</ul>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const startBtn = document.getElementById('startBtn');
+  const textOutput = document.getElementById('textOutput');
+  const resultDiv = document.getElementById('result');
+  const commandLogs = document.getElementById('commandLogs');
+
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    startBtn.disabled = true;
+    textOutput.textContent = "SpeechRecognition not supported in this browser.";
+    return;
+  }
+
+  const recognition = new SpeechRecognition();
+  recognition.lang = 'en-US';
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+
+  const csrftoken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+  startBtn.addEventListener('click', () => {
+    recognition.start();
+    startBtn.disabled = true;
+    startBtn.textContent = "🎤 Listening...";
+    textOutput.textContent = "Listening...";
+  });
+
+  recognition.onresult = (event) => {
+    const transcript = event.results[0][0].transcript;
+    textOutput.textContent = "You said: " + transcript;
+
+    fetch("{% url 'process_voice' %}", {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-CSRFToken': csrftoken
+      },
+      body: `transcript=${encodeURIComponent(transcript)}`
+    })
+    .then(res => res.json())
+    .then(data => {
+      resultDiv.innerHTML = "<b>Server:</b> " + (data.action || data.error || "No response");
+
+      // Add to recent commands dynamically
+      const li = document.createElement('li');
+      const now = new Date().toLocaleString();
+      li.textContent = `${now} — ${transcript} — ${data.action || "-"}`;
+      commandLogs.prepend(li);
+    })
+    .catch(err => {
+      resultDiv.innerHTML = "<b>Error:</b> " + err;
+    });
+  };
+
+  recognition.onerror = (event) => {
+    resultDiv.innerHTML = "<b>Error:</b> " + event.error;
+  };
+
+  recognition.onend = () => {
+    startBtn.disabled = false;
+    startBtn.textContent = "🎤 Start Listening";
+  };
+});
+</script>
+{% endblock %}
